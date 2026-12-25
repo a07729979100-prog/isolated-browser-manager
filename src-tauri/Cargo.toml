@@ -1,0 +1,15 @@
+[package]
+name = "isolated-browser-manager"
+version = "0.1.0"
+edition = "2021"
+description = "Isolated Multi-Profile Browser Manager (Tauri v2 + Rust + Camoufox)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+browser-core = { path = "../crates/browser-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

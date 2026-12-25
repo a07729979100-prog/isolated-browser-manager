@@ -1,0 +1,13 @@
+/target
+src-tauri/target
+Cargo.lock
+node_modules/
+dist/
+profiles/
+data.db
+data.db-shm
+data.db-wal
+bin/
+*.exe
+*.env
+camoufox-*/

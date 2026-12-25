@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Isolated Multi-Profile Browser Manager</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Toolbar -->
+    <header class="toolbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">◎</div>
+        <div>
+          <h1>Isolated Browser Manager</h1>
+          <p class="subtitle">Multi-Profile • 100% Local • Windows Job Objects</p>
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <div class="search-wrap">
+          <input id="search-input" type="search" placeholder="Tìm theo tên, tag, ghi chú, host..." />
+        </div>
+        <div id="api-status" class="api-pill api-offline" title="Local REST API Status">
+          <span class="dot"></span>
+          <span id="api-status-text">API 127.0.0.1:5050</span>
+        </div>
+        <button id="btn-settings" class="btn btn-secondary" title="Cấu hình camoufox.exe">⚙ Settings</button>
+        <button id="btn-new-profile" class="btn btn-primary">+ New Profile</button>
+      </div>
+    </header>
+
+    <!-- Architecture / Binary Warning Banner -->
+    <div id="arch-warning-banner" class="warning-banner hidden">
+      <span>⚠</span>
+      <span id="arch-warning-text"></span>
+    </div>
+
+    <!-- Dashboard Table -->
+    <main class="main-panel">
+      <div class="table-wrap">
+        <table class="profile-table">
+          <thead>
+            <tr>
+              <th style="width: 22%">Tên Profile</th>
+              <th style="width: 14%">Trạng thái</th>
+              <th style="width: 20%">Proxy / Quốc gia</th>
+              <th style="width: 16%">Tags</th>
+              <th style="width: 13%">Ghi chú</th>
+              <th style="width: 15%; text-align: right">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="profiles-tbody">
+            <tr>
+              <td colspan="6" class="empty-cell">Đang tải danh sách profile...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- Status bar -->
+    <footer class="statusbar">
+      <span id="summary-count">0 profiles</span>
+      <span id="binary-path-label">camoufox.exe: chưa cấu hình</span>
+    </footer>
+  </div>
+
+  <!-- Create / Edit Profile Modal -->
+  <div id="profile-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="profile-modal-title">Tạo Profile Mới</h2>
+        <button class="icon-close" data-close="profile-modal">✕</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="tab-general">Chung &amp; Proxy</button>
+        <button class="tab" data-tab="tab-config" id="tab-btn-config">Cấu hình Windows</button>
+        <button class="tab" data-tab="tab-cookies" id="tab-btn-cookies">Cookies (JSON)</button>
+        <button class="tab" data-tab="tab-extensions" id="tab-btn-extensions">Extensions (.xpi)</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Tab 1: General & Proxy -->
+        <section id="tab-general" class="tab-pane active">
+          <div class="form-grid">
+            <label class="field span-2">
+              <span>Tên Profile *</span>
+              <input id="pf-name" type="text" placeholder="Ví dụ: QA Store VN #01" />
+            </label>
+            <label class="field">
+              <span>Tags (phân cách bằng dấu phẩy)</span>
+              <input id="pf-tags" type="text" placeholder="qa, vn, staging" />
+            </label>
+            <label class="field checkbox-field">
+              <input id="pf-humanize" type="checkbox" />
+              <span>Ghi nhớ cờ <code>humanize</code> (bỏ qua trên Camoufox 159+)</span>
+            </label>
+            <label class="field span-2">
+              <span>Ghi chú</span>
+              <textarea id="pf-notes" rows="2" placeholder="Ghi chú kiểm thử hoặc tài khoản..."></textarea>
+            </label>
+          </div>
+
+          <div class="divider"></div>
+          <div class="section-head">
+            <h3>Cấu hình Proxy (Pre-launch Kill-Switch)</h3>
+            <button id="btn-test-proxy" class="btn btn-secondary btn-sm">🔍 Test Proxy</button>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>Protocol</span>
+              <select id="pf-proxy-protocol">
+                <option value="none">Không dùng Proxy (Direct)</option>
+                <option value="socks5">SOCKS5</option>
+                <option value="http">HTTP</option>
+                <option value="https">HTTPS</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Host / IP</span>
+              <input id="pf-proxy-host" type="text" placeholder="198.51.100.10" />
+            </label>
+            <label class="field">
+              <span>Port</span>
+              <input id="pf-proxy-port" type="number" min="1" max="65535" placeholder="1080" />
+            </label>
+            <label class="field">
+              <span>Username (tùy chọn)</span>
+              <input id="pf-proxy-user" type="text" placeholder="user" />
+            </label>
+            <label class="field span-2">
+              <span>Password (tùy chọn)</span>
+              <input id="pf-proxy-pass" type="password" placeholder="••••••" />
+            </label>
+          </div>
+          <div id="proxy-test-result" class="test-result hidden"></div>
+        </section>
+
+        <!-- Tab 2: Structured Windows Environment Configuration -->
+        <section id="tab-config" class="tab-pane">
+          <div class="section-head">
+            <h3>Thông số Môi trường Windows (tĩnh theo Profile)</h3>
+            <div class="inline-actions">
+              <select id="cfg-preset" class="compact-select">
+                <option value="0">Intel UHD 630 • 1920×1080 • 8C/16G</option>
+                <option value="1">NVIDIA GTX 1660 • 1920×1080 • 12C/16G</option>
+                <option value="2">Intel Iris Xe • 1600×900 • 8C/8G</option>
+                <option value="3">AMD Radeon • 1536×864 • 6C/8G</option>
+                <option value="4">Intel HD 620 • 1366×768 • 4C/8G</option>
+                <option value="5">NVIDIA RTX 3060 • 2560×1440 • 16C/32G</option>
+              </select>
+              <button id="btn-random-preset" class="btn btn-secondary btn-sm" type="button">🎲 Random</button>
+            </div>
+          </div>
+
+          <div class="form-grid form-grid-3">
+            <label class="field span-3">
+              <span>User-Agent</span>
+              <input id="cfg-ua" type="text" />
+            </label>
+
+            <label class="field">
+              <span>Screen Width</span>
+              <input id="cfg-screen-w" type="number" min="800" max="7680" />
+            </label>
+            <label class="field">
+              <span>Screen Height</span>
+              <input id="cfg-screen-h" type="number" min="600" max="4320" />
+            </label>
+            <label class="field">
+              <span>Pixel Ratio (DPR)</span>
+              <input id="cfg-dpr" type="number" step="0.25" min="1" max="3" />
+            </label>
+
+            <label class="field">
+              <span>Avail Width</span>
+              <input id="cfg-avail-w" type="number" min="800" max="7680" />
+            </label>
+            <label class="field">
+              <span>Avail Height</span>
+              <input id="cfg-avail-h" type="number" min="600" max="4320" />
+            </label>
+            <label class="field">
+              <span>Color Depth</span>
+              <select id="cfg-color-depth">
+                <option value="24">24-bit</option>
+                <option value="32">32-bit</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>CPU Cores</span>
+              <select id="cfg-cores">
+                <option value="4">4 cores</option>
+                <option value="6">6 cores</option>
+                <option value="8">8 cores</option>
+                <option value="12">12 cores</option>
+                <option value="16">16 cores</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>RAM (GB)</span>
+              <select id="cfg-ram">
+                <option value="4">4 GB</option>
+                <option value="8">8 GB</option>
+                <option value="16">16 GB</option>
+                <option value="32">32 GB</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Remote Debug Port (QA)</span>
+              <input id="cfg-debug-port" type="number" min="1024" max="65535" placeholder="Tùy chọn (vd: 9222)" />
+            </label>
+
+            <label class="field">
+              <span>WebGL Vendor</span>
+              <input id="cfg-webgl-vendor" type="text" />
+            </label>
+            <label class="field span-2">
+              <span>WebGL Renderer</span>
+              <input id="cfg-webgl-renderer" type="text" />
+            </label>
+
+            <label class="field">
+              <span>Timezone (mặc định)</span>
+              <input id="cfg-timezone" type="text" placeholder="Asia/Ho_Chi_Minh" />
+            </label>
+            <label class="field span-2">
+              <span>Accept-Language (tự đồng bộ khi có Proxy)</span>
+              <input id="cfg-accept-lang" type="text" placeholder="vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7" />
+            </label>
+
+            <label class="field">
+              <span>Latitude</span>
+              <input id="cfg-lat" type="number" step="0.0001" />
+            </label>
+            <label class="field">
+              <span>Longitude</span>
+              <input id="cfg-lon" type="number" step="0.0001" />
+            </label>
+            <label class="field">
+              <span>Accuracy (m)</span>
+              <input id="cfg-accuracy" type="number" min="1" max="10000" />
+            </label>
+          </div>
+
+          <div class="checks-row">
+            <label class="check-item"><input id="cfg-net-block" type="checkbox" checked /> Kill-Switch khi Proxy lỗi</label>
+            <label class="check-item"><input id="cfg-net-rdns" type="checkbox" checked /> Remote DNS (SOCKS5)</label>
+            <label class="check-item"><input id="cfg-net-webrtc" type="checkbox" checked /> WebRTC Proxy-Only</label>
+            <label class="check-item"><input id="cfg-net-tel" type="checkbox" checked /> Tắt Telemetry / Pocket / Sync</label>
+          </div>
+
+          <details class="raw-json-details">
+            <summary>Xem / chỉnh sửa JSON trực tiếp (<code>profile_config.json</code>)</summary>
+            <textarea id="pf-config-json" class="code-area" rows="10" spellcheck="false"></textarea>
+            <div class="inline-actions">
+              <button id="btn-sync-from-json" class="btn btn-secondary btn-sm" type="button">Áp dụng JSON vào form</button>
+              <button id="btn-save-config" class="btn btn-secondary btn-sm" type="button">Lưu trực tiếp file</button>
+            </div>
+          </details>
+        </section>
+
+        <!-- Tab 3: Cookies JSON -->
+        <section id="tab-cookies" class="tab-pane">
+          <p class="hint">Nhập / xuất Cookie định dạng JSON cho riêng profile này (lưu tại <code>cookies.json</code>).</p>
+          <textarea id="pf-cookies-json" class="code-area" rows="12" placeholder='[{"name":"session","value":"...","domain":"example.com"}]' spellcheck="false"></textarea>
+          <div class="inline-actions">
+            <button id="btn-import-cookies" class="btn btn-primary btn-sm" type="button">Lưu Cookie JSON</button>
+            <button id="btn-export-cookies" class="btn btn-secondary btn-sm" type="button">Tải / Xuất Cookie JSON</button>
+            <label class="btn btn-secondary btn-sm file-btn">
+              Chọn file .json
+              <input id="pf-cookies-file" type="file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <p class="hint" id="cookies-mode-note" style="margin-top:8px;"></p>
+        </section>
+
+        <!-- Tab 4: Extensions .xpi -->
+        <section id="tab-extensions" class="tab-pane">
+          <p class="hint">Cài đặt tiện ích mở rộng cục bộ định dạng <code>.xpi</code> vào thư mục <code>extensions/</code> của profile.</p>
+          <div class="inline-row">
+            <input id="pf-ext-path" type="text" placeholder="C:\extensions\my-extension.xpi" />
+            <button id="btn-install-ext" class="btn btn-primary btn-sm" type="button">Cài đặt .xpi</button>
+          </div>
+          <ul id="pf-ext-list" class="ext-list">
+            <li class="muted">Chưa có extension nào.</li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="profile-modal">Hủy</button>
+        <button id="btn-save-profile" class="btn btn-primary">Lưu Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2>Cấu hình Hệ thống</h2>
+        <button class="icon-close" data-close="settings-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>Đường dẫn <code>camoufox.exe</code></span>
+          <input id="set-binary-path" type="text" placeholder="C:\camoufox-159.0-beta.43-win.x86_64\camoufox.exe" />
+        </label>
+        <div id="settings-arch-warning" class="test-result err hidden"></div>
+        <p class="hint" id="set-dirs-info" style="margin-top:10px;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="settings-modal">Đóng</button>
+        <button id="btn-save-settings" class="btn btn-primary">Lưu cấu hình</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
